@@ -1,6 +1,8 @@
 node_modules/
+render_wa_session/
 uploads/
 sent_log.csv
 server.log
+wa-check.log
 *.xlsx
 .DS_Store

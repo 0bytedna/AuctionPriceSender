@@ -42,10 +42,11 @@
             <p class="pairing-code" id="pairingCode"></p>
             <p class="small">In WhatsApp, open <strong>Linked devices → Link a device → Link with phone number instead</strong>, then enter this code. This is a linking code, not an SMS code.</p>
           </div>
-          <details class="qr-alternative">
+          <details class="qr-alternative" open>
           <summary>Use a QR code instead</summary>
           <p class="muted small">On your phone: WhatsApp → Settings → Linked Devices → Link a Device.</p>
-          <div class="qr-box"><img id="qrImg" alt="QR code" /></div>
+          <p id="qrWait" class="muted small" role="status">Connecting to WhatsApp…</p>
+          <div class="qr-box hidden"><img id="qrImg" alt="WhatsApp linking QR code" /></div>
           <p class="muted small">After scanning, this popup closes automatically.</p>
           </details>
         </div>

@@ -3,7 +3,7 @@ Pavan Cold Storage — Auction Sender Web
 
 QUICK START
 -----------
-1. Install Node.js v18+ from https://nodejs.org
+1. Install Node.js v20.18+ from https://nodejs.org
 2. Open Command Prompt in this folder
 3. Run:  npm install
 4. Run:  npm start

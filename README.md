@@ -146,8 +146,7 @@ in the bottom of the Send section and re-scan the QR.
 open `http://localhost:3001` instead.
 
 **`npm install` fails with a `git` error** — same fix as before: the
-Baileys version is pinned to 6.7.18 in `package.json`. Make sure that
-line says exactly `"@whiskeysockets/baileys": "6.7.18"` (no caret).
+Baileys version is pinned to 7.3.0 in `package.json`. Use `npm ci` to install the locked dependencies.
 
 **Page doesn't load** — make sure the terminal window with `npm start` is
 still open and showing the box message. If you see error text instead,

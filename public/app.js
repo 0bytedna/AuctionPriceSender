@@ -17,6 +17,11 @@
   const waChip   = $('#waChip');
   const qrPanel  = $('#qrPanel');
   const qrImg    = $('#qrImg');
+  qrImg.onload = () => {
+    if (!qrImg.hasAttribute('src')) return;
+    qrImg.parentElement.classList.remove('hidden');
+    $('#qrWait').classList.add('hidden');
+  };
   const qrView   = $('#qrView');
   const statusView = $('#statusView');
 
@@ -24,6 +29,10 @@
     waChip.dataset.state = state;
     $('#pairingBtn').disabled = state !== 'qr';
     if (state !== 'qr') {
+      qrImg.removeAttribute('src');
+      qrImg.parentElement.classList.add('hidden');
+      $('#qrWait').classList.remove('hidden');
+      $('#qrWait').textContent = state === 'disconnected' ? 'WhatsApp disconnected. Waiting for connection…' : 'Connecting to WhatsApp…';
       $('#pairingResult').classList.add('hidden');
       $('#pairingCode').textContent = '';
     }
@@ -844,6 +853,7 @@
       p.statusLabel.classList.remove('busy');
       p.statusLabel.classList.add('failed');
       p.statusLabel.textContent = 'Failed to start';
+      p.liveLog.textContent = 'Could not start ' + p.label + ' — ' + e.message;
       alert(`Could not start ${p.label}: ${e.message}`);
     }
   }
@@ -1005,6 +1015,7 @@
       p.statusLabel.classList.remove('busy');
       p.statusLabel.classList.add('failed');
       p.statusLabel.textContent = 'Failed to start';
+      p.liveLog.textContent = 'Could not start ' + p.label + ' — ' + e.message;
       alert(`Could not start ${p.label}: ${e.message}`);
     }
   }
@@ -1107,7 +1118,7 @@
     const isSms = channel === 'sms';
     const channelName = isSms ? 'SMS' : 'WhatsApp';
     const viewName = view === 'vyapari' ? 'Vyapari' : 'Shetkari';
-    const summary = isSms
+    const summary = s.error ? channelName + ' stopped — ' + s.error : isSms
       ? `${viewName} ${channelName} done. Sent ${s.ok}, failed ${s.failed}${s.stopped ? ' (stopped)' : ''}.`
       : `${viewName} ${channelName} done. Sent ${s.ok}, not-on-WhatsApp ${s.notOnWa || 0}, failed ${s.failed}${s.stopped ? ' (stopped)' : ''}.`;
 

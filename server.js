@@ -77,10 +77,15 @@ const upload = multer({
 const wa = new WhatsAppClient({ authFolder: config.authFolder });
 
 let lastQrDataUrl = null;
-wa.on('state', (s) => io.emit('wa:state', { state: s }));
+wa.on('state', (s) => {
+  if (s !== 'qr') lastQrDataUrl = null;
+  io.emit('wa:state', { state: s });
+});
 wa.on('qr', async (qr) => {
   try {
-    lastQrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 320 });
+    const image = await QRCode.toDataURL(qr, { margin: 4, width: 320 });
+    if (wa.state !== 'qr') return;
+    lastQrDataUrl = image;
     io.emit('wa:qr', { dataUrl: lastQrDataUrl });
   } catch (e) {
     console.error('QR render failed:', e.message);

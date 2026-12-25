@@ -16,7 +16,7 @@ module.exports = {
   logFile: './sent_log.csv',
 
   // WhatsApp auth state (created on first run after QR scan; keep forever)
-  authFolder: './auth_state',
+  authFolder: process.env.WA_AUTH_DIR || (process.env.RENDER ? './render_wa_session' : './auth_state'),
 
   // Randomized delay between WhatsApp messages (milliseconds).
   // 3000-6000 = 3-6 seconds. Do NOT reduce — keeps you under WhatsApp's radar.
