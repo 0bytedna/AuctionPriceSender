@@ -176,7 +176,8 @@ let currentVySmsJob = null;    // Vyapari SMS
 let latestUpload = null;  // { path, sheetNames, chosenSheet, lots }
 
 function jobSummary(j) {
-  return j ? { running: j.running, current: j.current, stats: j.stats } : null;
+  return j ? { running: j.running, current: j.current, stats: j.stats,
+    total: j.outbox.length, paused: !!j._pauseResolve, stopped: !!j._stop } : null;
 }
 
 function shetkariRunning() {
@@ -711,6 +712,14 @@ app.post('/api/wa/pair', async (req, res) => {
   } catch (e) {
     res.status(400).json({ ok: false, error: e.message });
   }
+});
+
+app.post('/api/wa/retry', async (_req, res) => {
+  if (wa.state === 'disconnected') {
+    try { await wa.connect(); }
+    catch { return res.status(503).json({error:'WhatsApp startup failed. Check session storage and server logs.'}); }
+  }
+  res.json({ok:true});
 });
 
 app.post('/api/wa/reset', async (_req, res) => {

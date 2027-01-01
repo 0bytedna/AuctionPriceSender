@@ -85,7 +85,7 @@
     setWaState('qr');
   });
   socket.on('wa:logged-out', () => {
-    alert('WhatsApp was logged out from this device. Open the WhatsApp connection panel to link again.');
+    $('#qrWait').textContent = 'WhatsApp logged out. Preparing a new code…';
   });
 
   // ------------------------------------------------------------------------
@@ -1063,6 +1063,55 @@
   // Track which view's WA job is currently paused (for the not-on-whatsapp modal).
   // Server only allows one WA job at a time, so this is unambiguous.
   let pausedView = null;
+  let syncing = false;
+  async function syncWhatsApp() {
+    if (syncing) return;
+    syncing = true;
+    try {
+      const status = await fetch('/api/status', {signal: AbortSignal.timeout(10000)}).then(r => r.json());
+      const { state, qrDataUrl } = status.wa;
+      if (state !== waChip.dataset.state) setWaState(state);
+      if (state === 'qr' && qrDataUrl && qrImg.src !== qrDataUrl) qrImg.src = qrDataUrl;
+      const view = status.waJob?.running ? 'shetkari' : status.vyWaJob?.running ? 'vyapari' : null;
+      $('#waRecovery').classList.toggle('hidden', !view);
+      if (pausedView && !status.waJob?.paused && !status.vyWaJob?.paused) {
+        hideNotOnWaModal();
+        pausedView = null;
+      }
+      for (const [name, job, panel] of [['shetkari',status.waJob,panels.wa],['vyapari',status.vyWaJob,vyPanels.wa]]) {
+        if (job?.running) {
+          const done = job.stats.ok + job.stats.failed + job.stats.notOnWa;
+          $('#waJobInfo').textContent = (job.paused ? 'Waiting for Skip or Stop' : 'WhatsApp job') + ' · ' + done + ' / ' + job.total;
+          $('#stopActiveWa').dataset.view = name;
+          if (job.paused && job.current && !pausedView) {
+            pausedView = name;
+            showNotOnWaModal(job.current.farmer, job.current.phone);
+          }
+        } else if (panel.sendBtn.classList.contains('hidden')) {
+          panel.sendBtn.classList.remove('hidden');
+          panel.stopBtn.classList.add('hidden');
+          panel.statusLabel.classList.remove('busy');
+          panel.statusLabel.textContent = 'Job ended. Check the send log.';
+        }
+      }
+    } catch {
+      $('#qrWait').textContent = 'Cannot reach the server. Retrying…';
+    } finally { syncing = false; }
+  }
+  $('#stopActiveWa').onclick = () => {
+    if ($('#stopActiveWa').dataset.view === 'vyapari') stopVyChannel('wa');
+    else stopChannel('wa');
+  };
+  $('#retryWa').onclick = async () => {
+    try {
+      const response = await fetch('/api/wa/retry', {method:'POST'});
+      if (!response.ok) throw new Error((await response.json()).error);
+      await syncWhatsApp();
+    } catch (error) { $('#qrWait').textContent = error.message; }
+  };
+  socket.on('connect', syncWhatsApp);
+  waChip.addEventListener('click', syncWhatsApp);
+  setInterval(() => { if (!document.hidden) syncWhatsApp(); }, 5000);
 
   socket.on('job:progress', (r) => {
     const channel = r.channel || 'wa';

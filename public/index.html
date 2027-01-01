@@ -46,6 +46,7 @@
           <summary>Use a QR code instead</summary>
           <p class="muted small">On your phone: WhatsApp → Settings → Linked Devices → Link a Device.</p>
           <p id="qrWait" class="muted small" role="status">Connecting to WhatsApp…</p>
+          <button type="button" id="retryWa" class="btn ghost">Retry connection</button>
           <div class="qr-box hidden"><img id="qrImg" alt="WhatsApp linking QR code" /></div>
           <p class="muted small">After scanning, this popup closes automatically.</p>
           </details>
@@ -98,6 +99,10 @@
 </header>
 
 <main>
+  <section id="waRecovery" class="panel hidden">
+    <span id="waJobInfo" role="status"></span>
+    <button type="button" id="stopActiveWa" class="btn danger">Stop WhatsApp job</button>
+  </section>
   <details class="panel buyer-editor" id="buyerEditor">
     <summary>Manage Buyer Book</summary>
     <p class="muted small">Enter Names and Numbers separated by commas. All matching auction lots are combined and delivered to every listed number. The first name identifies the buyer. Leave Numbers blank to skip a buyer.</p>

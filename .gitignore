@@ -1,5 +1,6 @@
 node_modules/
 auth_state/
+*.revoked-*/
 turso_retry_cache/
 .env
 .env.*
