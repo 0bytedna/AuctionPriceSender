@@ -44,7 +44,12 @@ const DATA_DIR = './data';
 for (const d of [config.uploadDir, config.authFolder, DATA_DIR]) {
   if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
 }
+const turso = require('./lib/turso').fromEnv();
 buyerBookLib.ensureBookExists(DATA_DIR);
+async function readBuyers() {
+  if (turso) return turso.readBook();
+  return {book: buyerBookLib.loadBook(DATA_DIR), revision: buyerBookLib.revision(DATA_DIR)};
+}
 
 // ------------------ App / IO -----------------------------------------------
 const app = express();
@@ -74,7 +79,7 @@ const upload = multer({
 });
 
 // ------------------ WhatsApp client (singleton) ----------------------------
-const wa = new WhatsAppClient({ authFolder: config.authFolder });
+const wa = new WhatsAppClient({ authFolder: turso ? './turso_retry_cache' : config.authFolder, turso });
 
 let lastQrDataUrl = null;
 wa.on('state', (s) => {
@@ -96,7 +101,7 @@ wa.on('logged-out', () => { lastQrDataUrl = null; io.emit('wa:logged-out'); });
 wa.on('disconnected', (reason) => console.log('WA disconnected:', reason));
 
 // Start WhatsApp on boot (non-blocking)
-wa.connect().catch(err => console.error('WA connect failed:', err.message));
+
 
 // ------------------ SMS client (singleton) ---------------------------------
 const sms = new SmsClient(config.sms || {});
@@ -274,9 +279,9 @@ app.post('/api/preview', (req, res) => {
 // ===== Vyapari (buyer) endpoints ===========================================
 
 // Read the current buyer book (used by the UI to show "N buyers in book").
-app.get('/api/buyer-book', (_req, res) => {
+app.get('/api/buyer-book', async (_req, res) => {
   try {
-    const book = buyerBookLib.loadBook(DATA_DIR);
+    const {book, revision} = await readBuyers();
     const list = [...book.values()].map(b => ({
       Names: b.Names,
       Numbers: b.Numbers,
@@ -287,28 +292,30 @@ app.get('/api/buyer-book', (_req, res) => {
       aliases: b.aliases,
       hasPhone: !!b.phone,
     }));
-    res.json({ ok: true, count: list.length, revision: buyerBookLib.revision(DATA_DIR), buyers: list });
+    res.json({ ok: true, count: list.length, revision, buyers: list });
   } catch (e) {
     res.status(400).json({ ok: false, error: e.message });
   }
 });
 
-app.post('/api/buyer-book', (req, res) => {
+app.post('/api/buyer-book', async (req, res) => {
   try {
     if (currentVyWaJob?.running || currentVySmsJob?.running) throw new Error('Wait for the buyer send to finish before editing the book.');
-    const revision = buyerBookLib.saveBook(DATA_DIR, req.body.buyers, req.body.revision);
+    const revision = turso
+      ? await turso.saveBook(req.body.buyers, req.body.revision)
+      : buyerBookLib.saveBook(DATA_DIR, req.body.buyers, req.body.revision);
     res.json({ ok: true, revision });
   } catch (e) {
     res.status(400).json({ ok: false, error: e.message });
   }
 });
 
-app.post('/api/preview-buyers', (req, res) => {
+app.post('/api/preview-buyers', async (req, res) => {
   try {
     if (!latestUpload) throw new Error('Upload a file first');
     const { date, resume } = req.body;
     const dateStr = (date && String(date).trim()) || excel.todayDDMMYYYY();
-    const book = buyerBookLib.loadBook(DATA_DIR);
+    const {book} = await readBuyers();
     const preview = excel.buildBuyerPreview(latestUpload.lots, book, dateStr, config.firmName);
     const already = resume ? loadAlreadySent(dateStr, 'buyer_sent') : new Set();
     const alreadyList = [...already].map(k => {
@@ -323,11 +330,11 @@ app.post('/api/preview-buyers', (req, res) => {
 
 // Render a single buyer's confirmed lots as a PNG image, served inline.
 // Used by the UI's "Preview image" button so the user can verify before sending.
-app.get('/api/buyer-image/:shortname', (req, res) => {
+app.get('/api/buyer-image/:shortname', async (req, res) => {
   try {
     if (!latestUpload) throw new Error('Upload a file first');
     const dateStr = (req.query.date && String(req.query.date).trim()) || excel.todayDDMMYYYY();
-    const book = buyerBookLib.loadBook(DATA_DIR);
+    const {book} = await readBuyers();
     const preview = excel.buildBuyerPreview(latestUpload.lots, book, dateStr, config.firmName);
     const target = req.params.shortname.toUpperCase();
     const buyer = preview.previews.find(p => p.shortname.toUpperCase() === target);
@@ -348,11 +355,13 @@ app.get('/api/buyer-image/:shortname', (req, res) => {
 });
 
 // Helper: build outbox of confirmed buyer messages, applying selection + resume filters
-function buildVyapariOutbox(req) {
+async function buildVyapariOutbox(req) {
   const { date, resume, testPhone, selectedBuyers } = req.body;
   const dateStr = (date && String(date).trim()) || excel.todayDDMMYYYY();
-  const book = buyerBookLib.loadBook(DATA_DIR);
-  const preview = excel.buildBuyerPreview(latestUpload.lots, book, dateStr, config.firmName);
+  const upload = latestUpload;
+  const {book} = await readBuyers();
+  if (upload !== latestUpload) throw new Error("Auction changed. Refresh the buyer preview.");
+  const preview = excel.buildBuyerPreview(upload.lots, book, dateStr, config.firmName);
 
   const testPhoneNorm = testPhone ? excel.normalizePhone(testPhone) : null;
   if (testPhone && !testPhoneNorm) throw new Error('Invalid test phone number');
@@ -371,7 +380,8 @@ app.post('/api/send-buyers', async (req, res) => {
     if (currentVyWaJob && currentVyWaJob.running) throw new Error('A Vyapari WhatsApp send job is already running');
     if (wa.state !== 'connected') throw new Error(`WhatsApp not connected (state: ${wa.state})`);
 
-    const { dateStr, preview, testPhoneNorm, selectionSet } = buildVyapariOutbox(req);
+    const { dateStr, preview, testPhoneNorm, selectionSet } = await buildVyapariOutbox(req);
+    if (shetkariRunning() || currentVyWaJob?.running) throw new Error('A send is already running.');
     const already = req.body.resume ? loadAlreadySent(dateStr, 'buyer_sent') : new Set();
     const sendAsImage = req.body.sendAsImage !== false;  // default true; explicit false to disable
 
@@ -455,7 +465,8 @@ app.post('/api/send-buyers-sms', async (req, res) => {
       if (smsState !== 'connected') throw new Error(sms.lastError || 'SMS Gateway not reachable');
     }
 
-    const { dateStr, preview, testPhoneNorm, selectionSet } = buildVyapariOutbox(req);
+    const { dateStr, preview, testPhoneNorm, selectionSet } = await buildVyapariOutbox(req);
+    if (shetkariRunning() || currentVySmsJob?.running) throw new Error('A send is already running.');
     const already = req.body.resume ? loadAlreadySent(dateStr, 'buyer_sms_sent') : new Set();
 
     const outbox = [];
@@ -705,8 +716,10 @@ app.post('/api/wa/pair', async (req, res) => {
 app.post('/api/wa/reset', async (_req, res) => {
   try {
     await wa.disconnect();
-    // Delete auth_state contents
-    if (fs.existsSync(config.authFolder)) {
+    if (turso) {
+      await turso.resetAuth();
+      fs.rmSync(path.join(wa.authFolder, 'outgoing-retry-cache.json'), { force: true });
+    } else if (fs.existsSync(config.authFolder)) {
       for (const f of fs.readdirSync(config.authFolder)) {
         fs.rmSync(path.join(config.authFolder, f), { recursive: true, force: true });
       }
@@ -728,7 +741,13 @@ app.get('/api/log', (_req, res) => {
 });
 
 // ------------------ Start --------------------------------------------------
-server.listen(config.port, () => {
+async function start() {
+  if (turso) {
+    await turso.init(DATA_DIR);
+    console.log('Turso storage active for Buyer Book and WhatsApp');
+  }
+  wa.connect().catch(() => console.error('WhatsApp connection failed. Check session storage and WA_STORAGE_KEY.'));
+  server.listen(process.env.PORT || config.port, () => {
   const url = `http://localhost:${config.port}`;
   console.log(`\n╭─────────────────────────────────────────────╮`);
   console.log(`│  Auction Price Sender                       │`);
@@ -739,6 +758,12 @@ server.listen(config.port, () => {
   console.log(`│  Keep this window open while sending.       │`);
   console.log(`│  Close the window when you're done.         │`);
   console.log(`╰─────────────────────────────────────────────╯\n`);
+});
+
+}
+start().catch(() => {
+  console.error('Storage startup failed. Check Turso configuration and database access.');
+  process.exit(1);
 });
 
 // Don't crash on uncaught errors — log them and keep serving

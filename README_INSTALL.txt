@@ -1,6 +1,28 @@
 Pavan Cold Storage — Auction Sender Web
 =========================================
 
+TURSO ON RENDER (optional)
+--------------------------
+Use one running instance per database. Set these private environment variables
+on the Render service and deploy the updated app with npm ci and npm start.
+
+TURSO_DATABASE_URL   Database URL starting with libsql://
+TURSO_AUTH_TOKEN     Database token with read and write access
+WA_STORAGE_KEY       Generate once with the command below and keep it unchanged
+
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+
+Keep the key in a password manager. Do not commit it. Changing it prevents
+the saved WhatsApp session from loading. The database token can be rotated
+independently. With all three settings absent, the app uses local files.
+
+On first startup, check for "Turso storage active" in the server log.
+The app imports data/buyer_book.json from that deployment once. Make sure the
+deployed file contains your latest buyers. Later edits use the website.
+Link WhatsApp once in the new installation. Restart and verify WhatsApp
+reconnects and the Buyer Book persists. Unlinking clears the stored session.
+The retry cache, uploaded spreadsheets and send log remain local.
+
 QUICK START
 -----------
 1. Install Node.js v20.18+ from https://nodejs.org
@@ -25,8 +47,7 @@ Vyapari — send confirmed lots to buyers:
 
 BUYER BOOK
 ----------
-Edit  data/buyer_book.json  to add/update buyers.
-Restart server after editing.
+Open Manage Buyer Book, edit Names and Numbers, then click Save changes.
 
 CONFIG
 ------

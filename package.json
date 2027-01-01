@@ -9,6 +9,7 @@
     "build": "pkg . --targets node22-win-x64 --output dist/AuctionSender.exe --compress GZip"
   },
   "dependencies": {
+    "@libsql/client": "0.18.0",
     "@napi-rs/canvas": "^0.1.100",
     "@whiskeysockets/baileys": "7.3.0",
     "express": "^4.21.0",
